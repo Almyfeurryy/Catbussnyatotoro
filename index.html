@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Micro:bit Dual Controller - Cute Ghibli Style</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        bgCanvas: '#ffffff',
+                        screenGreen: '#a2c997',
+                        frameGreen: '#729b63',
+                        controllerBlue: '#d1eaf5',
+                        duckYellow: '#fbf0b9',
+                        sidebarBlue: '#b1d4f6'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Fredoka', sans-serif;
+        }
+        .active-btn {
+            background-color: #2e7d32 !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 20px #8cb883 !important;
+            transform: scale(0.92);
+        }
+    </style>
+</head>
+<body class="bg-white text-slate-800 min-h-screen p-4 lg:p-8 flex flex-col justify-center items-center">
+
+    <!-- HEADER / NAVIGATION -->
+    <header class="w-full max-w-[1200px] bg-slate-50 border border-slate-200 rounded-2xl p-3 mb-6 flex flex-wrap justify-between items-center gap-4 shadow-sm">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-white border-2 border-slate-300 flex items-center justify-center text-xl overflow-hidden shadow-inner">
+                🐱
+            </div>
+            <div>
+                <h1 class="text-base font-bold text-slate-700 leading-tight">Robot Controller</h1>
+                <p class="text-[10px] text-slate-500">Dual Control: Clover & Hand Gesture</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <div id="mode-badge" class="px-3 py-1 rounded-full bg-screenGreen text-white text-[11px] font-bold shadow-sm">
+                Mode: Manual Clover
+            </div>
+
+            <button onclick="toggleModal(true)" class="p-1.5 bg-orange-100 hover:bg-orange-200 text-orange-600 rounded-lg transition border border-orange-300 text-xs" title="Firebase">
+                <i class="fas fa-fire"></i>
+            </button>
+
+            <button id="btn-connect" onclick="connectBluetooth()" class="px-3 py-1.5 bg-screenGreen hover:bg-green-600 text-white rounded-lg font-bold text-xs shadow transition flex items-center gap-1.5">
+                <i class="fab fa-bluetooth-b"></i>
+                <span id="ble-btn-text">Konek Micro:bit</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- AREA SKETSA UTAMA -->
+    <div class="w-full max-w-[1200px] flex flex-col lg:flex-row gap-6 items-center lg:items-start justify-center">
+        
+        <!-- SIDEBAR KIRI (Pill Biru) -->
+        <aside class="w-16 h-[520px] bg-sidebarBlue rounded-full p-2 flex flex-col justify-between items-center shadow-md relative border-2 border-slate-100 shrink-0">
+            <div class="w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-sm text-lg mt-1">🐱</div>
+            
+            <div class="flex flex-col gap-5 text-slate-600 text-sm items-center">
+                <span>✨</span>
+                <span>✉️</span>
+                <span>✨</span>
+                <span>🎩</span>
+            </div>
+
+            <div class="w-11 h-11 rounded-full bg-amber-400 border-2 border-white flex items-center justify-center shadow-sm text-xl mb-1">🐱</div>
+        </aside>
+
+        <!-- GRID UTAMA (Kamera, Frame 1, Controller, Tempat Bebek) -->
+        <div class="flex-1 grid grid-cols-1 md:grid-cols-12 gap-6 w-full">
+            
+            <!-- LAYAR KAMERA (Kiri Atas) -->
+            <section class="md:col-span-8 bg-screenGreen p-4 rounded-[30px] shadow-md border-4 border-slate-100 flex flex-col justify-between h-[320px] relative overflow-hidden">
+                <span class="absolute top-3 left-4 text-2xl z-10">🔥</span>
+                <span class="absolute top-3 right-4 text-2xl z-10">🎩</span>
+                <span class="absolute bottom-3 left-4 text-2xl z-10">📷</span>
+                <span class="absolute bottom-3 right-4 text-2xl z-10">✨</span>
+
+                <div class="flex justify-between items-center z-10 px-2">
+                    <span class="text-white font-bold text-base tracking-wide">Layar Kamera</span>
+                    <button id="btn-toggle-cam" onclick="toggleCamera()" class="px-3 py-1 bg-white text-frameGreen hover:bg-slate-100 font-bold rounded-full text-xs shadow transition flex items-center gap-1.5">
+                        <i class="fas fa-power-off"></i>
+                        <span id="cam-btn-text">Nyalakan Kamera</span>
+                    </button>
+                </div>
+
+                <div class="w-full h-[220px] bg-white rounded-2xl overflow-hidden shadow-inner flex flex-col items-center justify-center relative my-auto">
+                    <div id="webcam-container" class="w-full h-full flex items-center justify-center"></div>
+                    <div id="cam-placeholder" class="text-slate-400 flex flex-col items-center gap-1">
+                        <i class="fas fa-camera text-3xl text-screenGreen"></i>
+                        <span class="text-xs font-semibold">Kamera Belum Aktif</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- FRAME 1 / DAFTAR AKSI (Kanan Atas) -->
+            <section class="md:col-span-4 bg-frameGreen p-4 rounded-[30px] shadow-md border-4 border-slate-100 flex flex-col justify-between h-[320px] relative overflow-hidden">
+                <div class="absolute top-2 right-2 text-3xl">🍃</div>
+                <div class="absolute bottom-1 right-2 text-4xl">🌻🌺</div>
+
+                <span class="text-white font-bold text-base z-10">Frame 1</span>
+
+                <div id="label-container" class="space-y-2 my-auto z-10">
+                    <div class="bg-white/90 p-2.5 rounded-xl text-xs text-slate-600 font-medium">Menunggu AI aktif...</div>
+                </div>
+
+                <div class="text-[10px] text-white/90 z-10">
+                    *Prediksi tertinggi = Kontrol Aktif
+                </div>
+            </section>
+
+            <!-- CONTROLLER CLOVER (Kiri Bawah) -->
+            <section class="md:col-span-5 bg-controllerBlue p-4 rounded-[30px] shadow-md border-4 border-slate-100 flex flex-col items-center justify-center h-[260px] relative">
+                <span class="absolute top-3 left-3 text-xs">🍀</span>
+                <span class="absolute top-3 right-3 text-xs">✨</span>
+                <span class="absolute bottom-3 left-3 text-xs">🍀</span>
+
+                <div class="relative w-44 h-44 rounded-full bg-white/80 border-2 border-white shadow-inner flex items-center justify-center p-2">
+                    <div class="grid grid-cols-3 gap-1 w-full h-full p-1">
+                        <div></div>
+                        <button id="bt-up" class="dpad-btn rounded-t-full bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 flex items-center justify-center text-xl transition">🍀</button>
+                        <div></div>
+
+                        <button id="bt-left" class="dpad-btn rounded-l-full bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 flex items-center justify-center text-xl transition">🍀</button>
+
+                        <div class="flex items-center justify-center">
+                            <div id="status-dot" class="w-3.5 h-3.5 bg-red-400 rounded-full border border-white shadow"></div>
+                        </div>
+
+                        <button id="bt-right" class="dpad-btn rounded-r-full bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 flex items-center justify-center text-xl transition">🍀</button>
+
+                        <div></div>
+                        <button id="bt-down" class="dpad-btn rounded-b-full bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 flex items-center justify-center text-xl transition">🍀</button>
+                        <div></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TEMPAT BEBEK (Kanan Bawah) -->
+            <section class="md:col-span-7 bg-duckYellow p-4 rounded-[30px] shadow-md border-4 border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 h-[260px] relative overflow-hidden">
+                <span class="absolute top-2 left-3 text-base">🔥</span>
+                <span class="absolute top-2 right-12 text-base">✨</span>
+                <span class="absolute top-2 right-4 text-base">🍳</span>
+                <span class="absolute bottom-2 left-10 text-base">🌰</span>
+                <span class="absolute bottom-2 right-20 text-base">🥓</span>
+                <span class="absolute bottom-2 right-4 text-base">🐱</span>
+
+                <div class="flex items-center gap-3 z-10">
+                    <div class="text-5xl">🐣</div>
+                    <div class="bg-white p-3 rounded-2xl shadow-sm border border-amber-200 max-w-[180px] relative">
+                        <p class="text-[11px] font-bold text-slate-700 leading-snug">
+                            Eeehhhh... guys welcome to our hand gesture website hope u like it!!
+                        </p>
+                    </div>
+                </div>
+
+                <div class="bg-white/90 p-3 rounded-2xl border border-amber-200 w-full sm:w-48 z-10 space-y-1.5 text-[11px]">
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">BLE:</span>
+                        <strong id="ble-status" class="text-red-500">Terputus</strong>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">Firebase:</span>
+                        <strong id="fb-status" class="text-amber-600">Belum Konek</strong>
+                    </div>
+                    <div class="pt-1.5 border-t border-slate-200 flex justify-between items-center">
+                        <span class="text-slate-600 font-bold">Perintah:</span>
+                        <span id="last-cmd" class="px-2 py-0.5 bg-frameGreen text-white font-bold rounded uppercase text-[10px]">STOP</span>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </div>
+
+    <!-- MODAL FIREBASE -->
+    <div id="fb-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white border-2 border-frameGreen rounded-3xl p-6 w-full max-w-md shadow-xl space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                    <i class="fas fa-fire text-orange-400"></i> Pengaturan Firebase
+                </h3>
+                <button onclick="toggleModal(false)" class="text-slate-400 hover:text-slate-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">API Key</label>
+                    <input type="text" id="fb-api-key" placeholder="AIzaSy..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-frameGreen">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 mb-1">Database URL</label>
+                    <input type="text" id="fb-db-url" placeholder="https://your-app.firebaseio.com" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-frameGreen">
+                </div>
+            </div>
+
+            <div class="pt-2 flex justify-end gap-2">
+                <button onclick="toggleModal(false)" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs rounded-xl">
+                    Batal
+                </button>
+                <button onclick="initFirebase()" class="px-4 py-2 bg-frameGreen hover:bg-green-700 text-white font-bold text-xs rounded-xl shadow">
+                    Simpan & Konek
+                </button>
+            </div>
+        </div>
+    </div>
+
+<script type="text/javascript">
+    function toggleModal(show) {
+        const modal = document.getElementById('fb-modal');
+        if (show) {
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        } else {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    }
+
+    let dbRef = null;
+
+    function initFirebase() {
+        const apiKey = document.getElementById('fb-api-key').value.trim();
+        const databaseURL = document.getElementById('fb-db-url').value.trim();
+
+        if (!apiKey || !databaseURL) {
+            alert("Harap isi API Key dan Database URL Firebase!");
+            return;
+        }
+
+        try {
+            const firebaseConfig = { apiKey, databaseURL };
+
+            if (!firebase.apps.length) {
+                firebase.initializeApp(firebaseConfig);
+            } else {
+                firebase.app().delete().then(() => {
+                    firebase.initializeApp(firebaseConfig);
+                });
+            }
+
+            dbRef = firebase.database().ref('robot_control');
+            document.getElementById('fb-status').innerText = "Terhubung";
+            document.getElementById('fb-status').className = "text-green-600 font-bold";
+            toggleModal(false);
+            alert("Berhasil terhubung ke Firebase!");
+        } catch(e) {
+            console.error("Firebase Init Error:", e);
+            document.getElementById('fb-status').innerText = "Gagal Konek";
+            document.getElementById('fb-status').className = "text-red-500 font-bold";
+            alert("Gagal konek Firebase. Periksa API Key / Database URL.");
+        }
+    }
+
+    function sendToFirebase(command, mode) {
+        if (dbRef) {
+            dbRef.set({
+                command: command,
+                mode: mode,
+                timestamp: Date.now()
+            }).catch(err => console.error("Firebase Sync Error:", err));
+        }
+    }
+
+    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/mZ_Qhc9ZT/";
+    let model, webcam, labelContainer, maxPredictions;
+    let bluetoothDevice, uartRxCharacteristic, uartTxCharacteristic;
+    let currentCommand = "stop";
+    let isAiMode = false;
+
+    const UART_SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    const UART_TX_CHARACTERISTIC_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+    const UART_RX_CHARACTERISTIC_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+
+    async function connectBluetooth() {
+        try {
+            bluetoothDevice = await navigator.bluetooth.requestDevice({
+                filters: [{ namePrefix: 'BBC micro:bit' }],
+                optionalServices: [UART_SERVICE_UUID]
+            });
+
+            const server = await bluetoothDevice.gatt.connect();
+            const service = await server.getPrimaryService(UART_SERVICE_UUID);
+            
+            try { uartTxCharacteristic = await service.getCharacteristic(UART_TX_CHARACTERISTIC_UUID); } catch (e) {}
+            try { uartRxCharacteristic = await service.getCharacteristic(UART_RX_CHARACTERISTIC_UUID); } catch (e) {}
+
+            document.getElementById('ble-status').innerText = "Terhubung";
+            document.getElementById('ble-status').className = "text-green-600 font-bold";
+            document.getElementById('ble-btn-text').innerText = "Micro:bit Terhubung";
+            document.getElementById('status-dot').className = "w-3.5 h-3.5 bg-green-500 rounded-full border border-white shadow animate-pulse";
+        } catch (error) {
+            console.error("Bluetooth Gagal:", error);
+            alert("Gagal/Dibatalkan terhubung dengan micro:bit.");
+        }
+    }
+
+    async function sendToMicrobit(command) {
+        if (currentCommand === command) return;
+        currentCommand = command;
+        document.getElementById('last-cmd').innerText = command;
+
+        sendToFirebase(command, isAiMode ? "AI_AUTOMATIC" : "MANUAL_JOYSTICK");
+
+        const targetChar = uartRxCharacteristic || uartTxCharacteristic;
+        if (targetChar) {
+            try {
+                const encoder = new TextEncoder();
+                await targetChar.writeValue(encoder.encode(`move,${command}\n`));
+                await targetChar.writeValue(encoder.encode(`${command}\n`));
+            } catch (err) {
+                console.error("Bluetooth TX Error:", err);
+            }
+        }
+    }
+
+    function setupManualJoystick() {
+        const buttons = {
+            'bt-up': 'up',
+            'bt-down': 'down',
+            'bt-left': 'left',
+            'bt-right': 'right'
+        };
+
+        Object.keys(buttons).forEach(id => {
+            const btn = document.getElementById(id);
+            const cmd = buttons[id];
+
+            const startPress = (e) => {
+                e.preventDefault();
+                if (!isAiMode) {
+                    highlightButton(id);
+                    sendToMicrobit(cmd);
+                }
+            };
+
+            const endPress = (e) => {
+                e.preventDefault();
+                if (!isAiMode) {
+                    resetButtons();
+                    sendToMicrobit("stop");
+                }
+            };
+
+            btn.addEventListener('mousedown', startPress);
+            btn.addEventListener('mouseup', endPress);
+            btn.addEventListener('mouseleave', endPress);
+            btn.addEventListener('touchstart', startPress);
+            btn.addEventListener('touchend', endPress);
+        });
+    }
+    setupManualJoystick();
+
+    async function toggleCamera() {
+        if (!isAiMode) {
+            document.getElementById('cam-btn-text').innerText = "Memuat AI...";
+            if (!model) {
+                const modelURL = MODEL_URL + "model.json";
+                const metadataURL = MODEL_URL + "metadata.json";
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+            }
+
+            webcam = new tmImage.Webcam(280, 200, true);
+            await webcam.setup();
+            await webcam.play();
+
+            document.getElementById('cam-placeholder').style.display = "none";
+            document.getElementById('webcam-container').appendChild(webcam.canvas);
+
+            labelContainer = document.getElementById("label-container");
+            labelContainer.innerHTML = "";
+            for (let i = 0; i < maxPredictions; i++) {
+                labelContainer.appendChild(document.createElement("div"));
+            }
+
+            isAiMode = true;
+            document.getElementById('cam-btn-text').innerText = "Matikan Kamera";
+            document.getElementById('mode-badge').innerText = "Mode: AI Gesture";
+            document.getElementById('mode-badge').className = "px-3 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold shadow animate-pulse";
+
+            window.requestAnimationFrame(loop);
+        } else {
+            isAiMode = false;
+            if (webcam) webcam.stop();
+            document.getElementById('webcam-container').innerHTML = "";
+            document.getElementById('cam-placeholder').style.display = "flex";
+            document.getElementById('label-container').innerHTML = '<div class="bg-white/90 p-2.5 rounded-xl text-xs text-slate-600 font-medium">Menunggu AI aktif...</div>';
+            
+            document.getElementById('cam-btn-text').innerText = "Nyalakan Kamera";
+            document.getElementById('mode-badge').innerText = "Mode: Manual Clover";
+            document.getElementById('mode-badge').className = "px-3 py-1 rounded-full bg-screenGreen text-white text-[11px] font-bold shadow";
+
+            resetButtons();
+            sendToMicrobit("stop");
+        }
+    }
+
+    async function loop() {
+        if (!isAiMode) return;
+        webcam.update();
+        await predict();
+        window.requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+        const prediction = await model.predict(webcam.canvas);
+        let highestProb = 0;
+        let bestClass = "stop";
+
+        for (let i = 0; i < maxPredictions; i++) {
+            const className = prediction[i].className;
+            const probability = prediction[i].probability;
+
+            labelContainer.childNodes[i].innerHTML = 
+                `<div class="bg-white/90 p-1.5 rounded-xl border border-frameGreen/30 flex justify-between items-center text-[11px]">
+                    <span class="capitalize text-slate-700 font-bold">${className}</span>
+                    <span class="font-bold text-frameGreen">${(probability * 100).toFixed(0)}%</span>
+                 </div>`;
+
+            if (probability > highestProb) {
+                highestProb = probability;
+                bestClass = className.toLowerCase();
+            }
+        }
+
+        if (highestProb < 0.65) bestClass = "stop";
+
+        if (bestClass.includes("atas") || bestClass.includes("up") || bestClass.includes("maju")) {
+            highlightButton('bt-up');
+            sendToMicrobit("up");
+        } else if (bestClass.includes("bawah") || bestClass.includes("down") || bestClass.includes("mundur")) {
+            highlightButton('bt-down');
+            sendToMicrobit("down");
+        } else if (bestClass.includes("kiri") || bestClass.includes("left")) {
+            highlightButton('bt-left');
+            sendToMicrobit("left");
+        } else if (bestClass.includes("kanan") || bestClass.includes("right")) {
+            highlightButton('bt-right');
+            sendToMicrobit("right");
+        } else {
+            resetButtons();
+            sendToMicrobit("stop");
+        }
+    }
+
+    function highlightButton(buttonId) {
+        resetButtons();
+        const btn = document.getElementById(buttonId);
+        if (btn) btn.classList.add('active-btn');
+    }
+
+    function resetButtons() {
+        ['bt-up', 'bt-down', 'bt-left', 'bt-right'].forEach(id => {
+            const btn = document.getElementById(id);
+            if (btn) btn.classList.remove('active-btn');
+        });
+    }
+</script>
+</body>
+</html>
